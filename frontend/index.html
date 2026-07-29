@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AutoNotebook</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/11.1.1/marked.min.js"></script>
+<style>
+  :root {
+    /* pastel palette */
+    --lav: #b8a9e0;        /* lavender - primary accent */
+    --lav-deep: #8a75c9;   /* deeper lavender for text/hover */
+    --mint: #a8ddd0;       /* mint - output prompt */
+    --mint-deep: #4f9c8a;
+    --peach: #ffd6c0;      /* peach - warm accent */
+    --pink-deep: #d67a9c;  /* pink - errors */
+    --butter: #fff2b8;     /* soft yellow highlight */
+    --bg: #faf8fc;
+    --card: #ffffff;
+    --border: #ece5f5;
+    --ink: #4a4458;
+    --ink-soft: #8b84a0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  header {
+    background: linear-gradient(90deg, #efe8fb, #fdf0f5);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  header h1 {
+    font-size: 16px;
+    font-weight: 600;
+    margin: 0;
+    color: var(--lav-deep);
+  }
+
+  .setup {
+    max-width: 900px;
+    margin: 28px auto;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    box-shadow: 0 2px 12px rgba(184, 169, 224, 0.12);
+  }
+  .setup label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--lav-deep);
+    margin-bottom: 6px;
+    margin-top: 16px;
+  }
+  .setup textarea, .setup input[type=file] {
+    width: 100%;
+    font-family: inherit;
+    font-size: 14px;
+    padding: 10px 12px;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    background: #fdfcff;
+    color: var(--ink);
+  }
+  .setup textarea:focus, .setup input[type=file]:focus {
+    outline: none;
+    border-color: var(--lav);
+  }
+  .setup textarea { resize: vertical; min-height: 60px; }
+
+  .file-list {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .file-chip {
+    font-size: 12px;
+    background: #f6f1fb;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 10px;
+    color: var(--lav-deep);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .file-chip .role {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-weight: 700;
+  }
+  .role-train { background: var(--mint); color: #2e5f54; }
+  .role-test { background: var(--peach); color: #8a4a25; }
+  .role-val { background: var(--butter); color: #8a7a1a; }
+  .role-none { background: #ece5f5; color: var(--lav-deep); }
+
+  .run-row {
+    margin-top: 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  button {
+    background: var(--lav);
+    color: #fff;
+    border: none;
+    padding: 10px 22px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.1s ease;
+  }
+  button:hover:not(:disabled) { background: var(--lav-deep); transform: translateY(-1px); }
+  button:disabled { background: #d9d1ef; cursor: not-allowed; }
+  button.secondary {
+    background: var(--mint);
+    color: #2e5f54;
+  }
+  button.secondary:hover:not(:disabled) { background: var(--mint-deep); color: #fff; }
+  .status { font-size: 13px; color: var(--ink-soft); }
+
+  .notebook {
+    max-width: 900px;
+    margin: 0 auto 60px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 2px 12px rgba(184, 169, 224, 0.12);
+    display: none;
+    overflow: hidden;
+  }
+  .notebook.visible { display: block; }
+
+  .nb-toolbar {
+    padding: 12px 18px;
+    background: #f6f1fb;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+
+  .cell { display: flex; padding: 6px 18px; }
+  .prompt {
+    width: 90px;
+    flex-shrink: 0;
+    font-family: Menlo, Consolas, monospace;
+    font-size: 12px;
+    padding-top: 14px;
+    color: var(--lav-deep);
+    text-align: right;
+    padding-right: 10px;
+    user-select: none;
+    font-weight: 600;
+  }
+  .cell-body { flex: 1; min-width: 0; padding: 8px 0; }
+
+  .markdown-cell .cell-body {
+    padding: 12px 4px;
+  }
+  .markdown-cell .cell-body h1 { font-size: 22px; color: var(--lav-deep); }
+  .markdown-cell .cell-body h2 { font-size: 18px; color: var(--lav-deep); }
+  .markdown-cell .cell-body p { line-height: 1.6; }
+  .markdown-cell .cell-body code {
+    background: var(--butter);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  pre.code {
+    background: #f5f2fb;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--lav);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-family: Menlo, Consolas, monospace;
+    font-size: 13px;
+    overflow-x: auto;
+    margin: 0;
+    white-space: pre-wrap;
+    color: #4a4458;
+  }
+  .output {
+    margin-top: 8px;
+    padding: 10px 12px;
+    background: #f4fbf9;
+    border: 1px solid #ddf1eb;
+    border-left: 4px solid var(--mint);
+    border-radius: 8px;
+    font-family: Menlo, Consolas, monospace;
+    font-size: 13px;
+    white-space: pre-wrap;
+    color: #3a5c54;
+  }
+  .output img { max-width: 100%; margin-top: 2px; border-radius: 6px; }
+  .output.error {
+    color: #a3435f;
+    background: #fdf1f5;
+    border: 1px solid #f6d6e2;
+    border-left: 4px solid var(--pink-deep);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📓 AutoNotebook — describe your aim, get a real executed notebook</h1>
+</header>
+
+<div class="setup">
+  <label for="aim">Aim</label>
+  <textarea id="aim" placeholder="e.g. Explore this sales dataset and find which region and product category drive the most revenue"></textarea>
+
+  <label for="dataset">Dataset(s) — CSV (upload one, or a train + test pair, or several)</label>
+  <input type="file" id="dataset" accept=".csv" multiple>
+  <div class="file-list" id="fileList"></div>
+
+  <div class="run-row">
+    <button id="runBtn">Run notebook</button>
+    <span class="status" id="status"></span>
+  </div>
+</div>
+
+<div class="notebook" id="notebook">
+  <div class="nb-toolbar">
+    <button class="secondary" id="pdfBtn">Download as PDF</button>
+  </div>
+  <div id="cells"></div>
+</div>
+
+<script>
+const runBtn = document.getElementById('runBtn');
+const pdfBtn = document.getElementById('pdfBtn');
+const statusEl = document.getElementById('status');
+const notebookEl = document.getElementById('notebook');
+const cellsEl = document.getElementById('cells');
+const fileInput = document.getElementById('dataset');
+const fileListEl = document.getElementById('fileList');
+
+const API_BASE = window.AUTONOTEBOOK_API || 'http://localhost:8000';
+
+let currentSessionId = null;
+
+function detectRoleClient(filename) {
+  const fl = filename.toLowerCase();
+  if (fl.includes('train')) return 'train';
+  if (fl.includes('test')) return 'test';
+  if (fl.includes('val')) return 'val';
+  return null;
+}
+
+fileInput.addEventListener('change', () => {
+  fileListEl.innerHTML = '';
+  Array.from(fileInput.files).forEach(f => {
+    const role = detectRoleClient(f.name);
+    const chip = document.createElement('div');
+    chip.className = 'file-chip';
+    chip.innerHTML = `${f.name}${role ? `<span class="role role-${role}">${role}</span>` : `<span class="role role-none">dataset</span>`}`;
+    fileListEl.appendChild(chip);
+  });
+});
+
+runBtn.addEventListener('click', async () => {
+  const aim = document.getElementById('aim').value.trim();
+  if (!aim) { statusEl.textContent = 'Enter an aim first.'; return; }
+  if (!fileInput.files.length) { statusEl.textContent = 'Upload at least one CSV dataset.'; return; }
+
+  runBtn.disabled = true;
+  statusEl.textContent = 'Running your notebook… this can take a minute.';
+  notebookEl.classList.remove('visible');
+  cellsEl.innerHTML = '';
+
+  const formData = new FormData();
+  formData.append('aim', aim);
+  Array.from(fileInput.files).forEach(f => formData.append('files', f));
+
+  try {
+    const res = await fetch(`${API_BASE}/analyze`, { method: 'POST', body: formData });
+    if (!res.ok) throw new Error(await res.text());
+    const data = await res.json();
+    currentSessionId = data.session_id;
+    renderNotebook(data.notebook);
+    notebookEl.classList.add('visible');
+    const roleSummary = (data.datasets || [])
+      .map(d => d.role ? `${d.filename} → ${d.role}` : d.filename)
+      .join(', ');
+    statusEl.textContent = `Done. ${roleSummary}`;
+  } catch (err) {
+    statusEl.textContent = 'Something went wrong: ' + err.message;
+  } finally {
+    runBtn.disabled = false;
+  }
+});
+
+pdfBtn.addEventListener('click', async () => {
+  if (!currentSessionId) return;
+  statusEl.textContent = 'Building PDF…';
+  try {
+    const res = await fetch(`${API_BASE}/export-pdf/${currentSessionId}`, { method: 'POST' });
+    if (!res.ok) throw new Error(await res.text());
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'notebook.pdf';
+    a.click();
+    statusEl.textContent = 'PDF downloaded.';
+  } catch (err) {
+    statusEl.textContent = 'PDF export failed: ' + err.message;
+  }
+});
+
+function renderNotebook(nb) {
+  cellsEl.innerHTML = '';
+  let execCount = 0;
+  nb.cells.forEach(cell => {
+    const row = document.createElement('div');
+    if (cell.cell_type === 'markdown') {
+      row.className = 'cell markdown-cell';
+      row.innerHTML = `
+        <div class="prompt"></div>
+        <div class="cell-body">${marked.parse(cell.source.join(''))}</div>
+      `;
+    } else if (cell.cell_type === 'code') {
+      execCount++;
+      const code = document.createElement('pre');
+      code.className = 'code';
+      code.textContent = cell.source.join('');
+
+      const outputsHtml = renderOutputs(cell.outputs || []);
+
+      row.className = 'cell code-cell';
+      const body = document.createElement('div');
+      body.className = 'cell-body';
+      body.appendChild(code);
+      if (outputsHtml) {
+        const outWrap = document.createElement('div');
+        outWrap.innerHTML = outputsHtml;
+        body.appendChild(outWrap);
+      }
+
+      const promptIn = document.createElement('div');
+      promptIn.className = 'prompt';
+      promptIn.textContent = `In [${execCount}]:`;
+
+      row.appendChild(promptIn);
+      row.appendChild(body);
+      cellsEl.appendChild(row);
+      return;
+    }
+    cellsEl.appendChild(row);
+  });
+}
+
+function renderOutputs(outputs) {
+  let html = '';
+  outputs.forEach(out => {
+    if (out.output_type === 'stream') {
+      html += `<div class="output">${escapeHtml(out.text.join(''))}</div>`;
+    } else if (out.output_type === 'execute_result' || out.output_type === 'display_data') {
+      const data = out.data || {};
+      if (data['image/png']) {
+        html += `<div class="output"><img src="data:image/png;base64,${data['image/png']}"></div>`;
+      } else if (data['text/plain']) {
+        html += `<div class="output">${escapeHtml(data['text/plain'].join(''))}</div>`;
+      }
+    } else if (out.output_type === 'error') {
+      html += `<div class="output error">${escapeHtml((out.traceback || []).join('\n'))}</div>`;
+    }
+  });
+  return html;
+}
+
+function escapeHtml(str) {
+  return str.replace(/[&<>"']/g, m => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
+}
+</script>
+
+</body>
+</html>

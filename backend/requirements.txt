@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+python-multipart
+pandas
+numpy
+matplotlib
+seaborn
+nbformat
+nbclient
+ipykernel
+jupyter
+nbconvert
+playwright
